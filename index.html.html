@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard Safety Performance | UT Tanjung Redeb</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{--navy:#102b4e;--navy2:#173d68;--yellow:#f6d51b;--bg:#f3f6fa;--ink:#172536;--muted:#68778a;--line:#e1e7ef;--green:#18864b;--red:#c73535}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink)}
+header{background:linear-gradient(120deg,#0b2342,#173f6b);color:#fff;padding:26px clamp(16px,4vw,48px) 24px;border-bottom:6px solid var(--yellow)}
+.head{max-width:1440px;margin:auto;display:flex;justify-content:space-between;gap:20px;align-items:center;flex-wrap:wrap}
+.brand{display:flex;gap:14px;align-items:center}.mark{width:48px;height:48px;border-radius:12px;background:var(--yellow);color:var(--navy);display:grid;place-items:center;font-weight:900;font-size:20px}
+h1{font-size:clamp(21px,3vw,32px);margin:0 0 5px}.sub{color:#d8e5f4;font-size:13px}.period{border:1px solid #7892b0;border-radius:30px;padding:9px 15px;font-size:13px}
+main{max-width:1440px;margin:22px auto;padding:0 clamp(12px,3vw,32px) 40px}
+.toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap}.tab{border:1px solid var(--line);background:#fff;padding:9px 13px;border-radius:9px;font-weight:650;color:#43536a;cursor:pointer}.tab.active{background:var(--navy);color:white;border-color:var(--navy)}
+button.action{background:var(--yellow);color:var(--navy);border:0;border-radius:9px;padding:10px 14px;font-weight:800;cursor:pointer}
+.section{display:none}.section.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px;box-shadow:0 3px 12px #122d4a08;min-width:0}
+.kpi-label{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.04em}.kpi{font-size:clamp(22px,3vw,30px);font-weight:850;margin:8px 0 3px;color:var(--navy)}.kpi-note{font-size:12px;color:var(--muted)}
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:14px;margin-bottom:14px}.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 14px;color:var(--navy)}.chart-wrap{height:290px;position:relative}.chart-wrap.small{height:250px}
+.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:10px 9px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}th{color:#526176;background:#f7f9fc;font-size:11px;text-transform:uppercase;letter-spacing:.04em}td.num{text-align:right;font-variant-numeric:tabular-nums}
+.pill{display:inline-block;padding:4px 8px;border-radius:20px;background:#e9f6ee;color:#167044;font-size:11px;font-weight:800}
+.note{background:#fff8d6;border:1px solid #f1df80;color:#5c4b00;padding:12px 14px;border-radius:10px;font-size:12px;line-height:1.5;margin:0 0 16px}
+.metric-list{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.metric{background:#f7f9fc;border-radius:10px;padding:12px}.metric strong{display:block;font-size:20px;color:var(--navy)}.metric span{font-size:12px;color:var(--muted)}
+footer{max-width:1440px;margin:auto;padding:0 20px 25px;color:#7c8998;font-size:11px}
+@media(max-width:950px){.grid{grid-template-columns:repeat(2,1fr)}.two,.three{grid-template-columns:1fr}}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr;gap:8px}.card{padding:13px}.kpi{font-size:22px}.tab{font-size:12px;padding:8px 10px}.chart-wrap{height:250px}}
+</style>
+</head>
+<body>
+<header><div class="head"><div class="brand"><div class="mark">LK3</div><div><h1>Dashboard Safety Performance</h1><div class="sub">Site Tanjung Redeb dan Binungan · Sumber: laporan Excel UT</div></div></div><div class="period" id="period"></div></div></header>
+<main>
+<div class="toolbar"><div class="tabs">
+<button class="tab active" data-target="overview">Overview</button><button class="tab" data-target="safety">Safety Performance</button><button class="tab" data-target="manpower">Man Power & Man Hours</button><button class="tab" data-target="activity">Safety Activity</button><button class="tab" data-target="equipment">Inspeksi Peralatan</button>
+</div><button class="action" onclick="downloadCSV()">Unduh Ringkasan CSV</button></div>
+<div class="note"><b>Catatan data:</b> Dashboard ini merepresentasikan data historis pada file sumber periode Agustus 2021. Grafik tren hanya menampilkan Januari–Agustus 2021 karena bulan September–Desember belum memiliki data aktual. Nilai kosong tidak dianggap sebagai nol.</div>
+<section id="overview" class="section active">
+<div class="grid" id="overviewKpis"></div>
+<div class="two"><div class="card"><h2>Tren Total Man Hours</h2><div class="chart-wrap"><canvas id="hoursChart"></canvas></div></div><div class="card"><h2>Tren Man Power</h2><div class="chart-wrap"><canvas id="peopleChart"></canvas></div></div></div>
+<div class="two"><div class="card"><h2>Man Power per Perusahaan</h2><div class="chart-wrap"><canvas id="companyChart"></canvas></div></div><div class="card"><h2>Ringkasan Status Keselamatan</h2><div class="metric-list" id="safetySummary"></div></div></div>
+</section>
+<section id="safety" class="section">
+<div class="grid" id="safetyKpis"></div>
+<div class="two"><div class="card"><h2>Jam Kerja per Bulan</h2><div class="chart-wrap"><canvas id="safetyHoursChart"></canvas></div></div><div class="card"><h2>Insiden Tercatat per Bulan</h2><div class="chart-wrap"><canvas id="incidentChart"></canvas></div></div></div>
+<div class="card"><h2>Statistik Kecelakaan (Jan–Agu 2021)</h2><div class="table-wrap"><table id="incidentTable"></table></div></div>
+</section>
+<section id="manpower" class="section">
+<div class="grid" id="manpowerKpis"></div>
+<div class="two"><div class="card"><h2>Komposisi Man Power per Perusahaan</h2><div class="chart-wrap"><canvas id="companyDetailChart"></canvas></div></div><div class="card"><h2>Man Hours: Aktual vs Jam Off & Cuti</h2><div class="chart-wrap"><canvas id="attendanceChart"></canvas></div></div></div>
+<div class="card"><h2>Rincian Man Power</h2><div class="table-wrap"><table id="companyTable"></table></div></div>
+</section>
+<section id="activity" class="section">
+<div class="grid" id="activityKpis"></div>
+<div class="two"><div class="card"><h2>Peserta Safety Talk per Lokasi</h2><div class="chart-wrap"><canvas id="talkChart"></canvas></div></div><div class="card"><h2>Peserta Training per Bulan</h2><div class="chart-wrap"><canvas id="trainingChart"></canvas></div></div></div>
+<div class="card"><h2>Achievement BBSQ per Bulan</h2><div class="chart-wrap"><canvas id="bbsqChart"></canvas></div></div>
+</section>
+<section id="equipment" class="section">
+<div class="grid" id="equipmentKpis"></div>
+<div class="two"><div class="card"><h2>Distribusi APAR per Area</h2><div class="chart-wrap"><canvas id="aparChart"></canvas></div></div><div class="card"><h2>Rekap Inspeksi APAR</h2><div class="table-wrap"><table id="aparTable"></table></div><p class="kpi-note">Data sesuai sheet “Inspeksi Peralatan” pada workbook sumber.</p></div></div>
+</section>
+</main>
+<footer>Dashboard dibuat dari file: 08. Safety Performance UT Tanjung Redeb Agustus 2021.xlsx · Angka mengikuti nilai yang terbaca pada workbook sumber.</footer>
+<script>
+const D={"source": "08. Safety Performance UT Tanjung Redeb Agustus 2021.xlsx", "period": "Agustus 2021", "site": "Site Tanjung Redeb dan Binungan", "year": 2021, "manpower": [348.0, 345.0, 345.0, 343.0, 341.0, 371.0, 372.0, 383.0], "manhours": [80341.25, 68264.9, 79649.9, 75282.9, 71093.0, 82958.15, 87336.15, 88784.66666666667], "months": ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu"], "incidentMetrics": {"First Aid": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Minor Injury": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Major Injury / LTI": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Fatality": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Lost Day": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Properti Damage": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Fire Case": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Enviro": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], "Near Miss": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}, "companies": [{"name": "UNITED TRACTORS", "count": 146.0}, {"name": "PT KAMAJU", "count": 49.0}, {"name": "PT GSI", "count": 13.0}, {"name": "PT HMU", "count": 70.0}, {"name": "PT BP", "count": 15.0}, {"name": "MBUT", "count": 14.0}, {"name": "PT. ISS", "count": 25.0}, {"name": "PETROLAB", "count": 9.0}, {"name": "EJM", "count": 19.0}, {"name": "JOYMAR", "count": 0.0}, {"name": "UT School", "count": 23.0}, {"name": "Magang/PKL", "count": 0.0}, {"name": "OTHER", "count": 3.0}], "safetyTalk": [{"location": "UT - TANJUNG REDEB", "attendance": 273.0}, {"location": "UT - BINUNGAN", "attendance": 204.0}, {"location": "UT - SAMBARATA", "attendance": 113.0}, {"location": "UT - LATI", "attendance": 268.0}], "training": [172.0, 181.0, 255.0, 292.0, 458.0, 317.0, 267.0, 74.0], "bbsq": [92.0, 121.0, 154.0, 135.0, 228.0, 216.0, 249.0, 237.0], "apar": [{"area": "Tanjung Redeb", "total": 27.0, "good": 27.0, "damaged": 0}, {"area": "Lati", "total": 14.0, "good": 14.0, "damaged": 0}, {"area": "Binungan", "total": 14.0, "good": 14.0, "damaged": 0}, {"area": "Sambarata", "total": 8.0, "good": 8.0, "damaged": 0}, {"area": "Mess Karyawan", "total": 13.0, "good": 13.0, "damaged": 0}], "statistics": [{"month": "Januari", "manpower": 348.0, "manhours": 80341.25, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "Februari", "manpower": 345.0, "manhours": 68264.9, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "Maret", "manpower": 345.0, "manhours": 79649.9, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "April", "manpower": 343.0, "manhours": 75282.9, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "Mei", "manpower": 341.0, "manhours": 71093.0, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "Juni", "manpower": 371.0, "manhours": 82958.15, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "Juli", "manpower": 372.0, "manhours": 87336.15, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}, {"month": "Agustus", "manpower": 383.0, "manhours": 88784.66666666667, "nearMiss": 0, "minorInjury": 0, "lti": 0, "dayLoss": 0, "fatality": 0}], "summary": {"manpower": 383, "manhoursYtd": 5802925.916666669, "manhoursAug": 88784.66666666667, "attendanceRatio": 67.98057216654033, "offRatio": 32.019427833459666, "manhourOffAndLeave": 41818.33333333333, "equipmentAparTotal": 76.0, "safetyTalkAttendance": 858.0, "trainingAug": 74.0, "bbsqAug": 237.0}};
+const fmt=(v,d=0)=>v===null||v===undefined?'—':new Intl.NumberFormat('id-ID',{maximumFractionDigits:d,minimumFractionDigits:d}).format(v);
+const hours=v=>fmt(v,0);
+document.getElementById('period').textContent=`${D.site} · Periode ${D.period}`;
+function kpi(label,value,note=''){return `<div class="card"><div class="kpi-label">${label}</div><div class="kpi">${value}</div><div class="kpi-note">${note}</div></div>`}
+function metric(label,value){return `<div class="metric"><strong>${value}</strong><span>${label}</span></div>`}
+document.getElementById('overviewKpis').innerHTML=[
+kpi('Total Man Power',fmt(D.summary.manpower),'Orang · Agustus 2021'),
+kpi('Total Man Hours YTD',fmt(D.summary.manhoursYtd,0),'Jam · Januari–Agustus'),
+kpi('Man Hours Agustus',fmt(D.summary.manhoursAug,0),'Jam kerja aktual'),
+kpi('Attendance Ratio',fmt(D.summary.attendanceRatio,2)+'%','Man hour attendance')
+].join('');
+document.getElementById('safetySummary').innerHTML=[
+metric('Fatality','0'),metric('Major Injury / LTI','0'),metric('Minor Injury','0'),metric('Near Miss','0')
+].join('');
+document.getElementById('safetyKpis').innerHTML=[
+kpi('Fatality','0','Tercatat Jan–Agu 2021'),
+kpi('Major Injury / LTI','0','Tercatat Jan–Agu 2021'),
+kpi('Minor Injury','0','Tercatat Jan–Agu 2021'),
+kpi('Jam Kerja Aman YTD',fmt(D.summary.manhoursYtd,0),'Jam · sesuai statistik')
+].join('');
+document.getElementById('manpowerKpis').innerHTML=[
+kpi('Total Man Power',fmt(D.summary.manpower),'Orang'),
+kpi('Jam Kerja Agustus',fmt(D.summary.manhoursAug,0),'Jam'),
+kpi('Jam Off & Cuti',fmt(D.summary.manhourOffAndLeave,0),'Jam'),
+kpi('Man Hour Off',fmt(D.summary.offRatio,2)+'%','Rasio yang tercantum di workbook')
+].join('');
+document.getElementById('activityKpis').innerHTML=[
+kpi('Peserta Safety Talk',fmt(D.summary.safetyTalkAttendance),'Akumulasi absensi pada 4 lokasi'),
+kpi('Peserta Training Agustus',fmt(D.summary.trainingAug),'Jumlah peserta pada baris total'),
+kpi('Achievement BBSQ Agustus',fmt(D.summary.bbsqAug),'Akumulasi nilai bulan Agustus'),
+kpi('Lokasi Safety Talk',fmt(D.safetyTalk.length),'Lokasi')
+].join('');
+document.getElementById('equipmentKpis').innerHTML=[
+kpi('Total APAR Terdata',fmt(D.summary.equipmentAparTotal),'Unit dari area yang terisi'),
+kpi('APAR Kondisi Bagus',fmt(D.apar.reduce((a,x)=>a+x.good,0)),'Unit'),
+kpi('APAR Kondisi Rusak',fmt(D.apar.reduce((a,x)=>a+x.damaged,0)),'Unit tercatat rusak'),
+kpi('Persentase Bagus','100%','Berdasarkan kolom kondisi terisi')
+].join('');
+function chart(id,type,labels,datasets,opts={}){const el=document.getElementById(id);if(!el)return;return new Chart(el,{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:datasets.length>1,position:'bottom'}},scales:type==='doughnut'?{}:{y:{beginAtZero:true,grid:{color:'#edf1f5'}},x:{grid:{display:false}}},...opts}})}
+const navy='#173d68',yellow='#f2cf16',green='#249653',red='#c73535',blue='#62a4d8';
+chart('hoursChart','line',D.months,[{label:'Man Hours',data:D.manhours,borderColor:navy,backgroundColor:'#173d6820',fill:true,tension:.3,pointRadius:4}]);
+chart('peopleChart','line',D.months,[{label:'Man Power',data:D.manpower,borderColor:yellow,backgroundColor:'#f2cf1640',fill:true,tension:.3,pointRadius:4}]);
+chart('companyChart','bar',D.companies.map(x=>x.name),[{label:'Orang',data:D.companies.map(x=>x.count),backgroundColor:blue,borderRadius:5}],{indexAxis:'y',plugins:{legend:{display:false}}});
+chart('safetyHoursChart','bar',D.months,[{label:'Man Hours',data:D.manhours,backgroundColor:navy,borderRadius:4}]);
+chart('incidentChart','bar',D.months,[{label:'Insiden tercatat',data:D.months.map((_,i)=>0),backgroundColor:red,borderRadius:4}],{plugins:{legend:{display:false}}});
+chart('companyDetailChart','doughnut',D.companies.filter(x=>x.count>0).map(x=>x.name),[{label:'Man Power',data:D.companies.filter(x=>x.count>0).map(x=>x.count),backgroundColor:['#173d68','#f2cf16','#249653','#62a4d8','#e18b38','#8a74b9','#4d8790','#b8c3d1','#c45d5d','#789b55']}]);
+chart('attendanceChart','doughnut',['Jam kerja aktual','Jam off & cuti'],[{data:[D.summary.manhoursAug,D.summary.manhourOffAndLeave],backgroundColor:[green,yellow]}]);
+chart('talkChart','bar',D.safetyTalk.map(x=>x.location.replace('UT - ','')),[{label:'Peserta',data:D.safetyTalk.map(x=>x.attendance),backgroundColor:green,borderRadius:5}],{plugins:{legend:{display:false}}});
+chart('trainingChart','bar',D.months,[{label:'Peserta training',data:D.training,backgroundColor:blue,borderRadius:4}],{plugins:{legend:{display:false}}});
+chart('bbsqChart','line',D.months,[{label:'Achievement BBSQ',data:D.bbsq,borderColor:green,backgroundColor:'#24965320',fill:true,tension:.25}],{plugins:{legend:{display:false}}});
+chart('aparChart','bar',D.apar.map(x=>x.area),[{label:'Total APAR',data:D.apar.map(x=>x.total),backgroundColor:yellow,borderRadius:4},{label:'Kondisi bagus',data:D.apar.map(x=>x.good),backgroundColor:green,borderRadius:4}]);
+function table(id,headers,rows){document.getElementById(id).innerHTML='<thead><tr>'+headers.map(x=>`<th>${x}</th>`).join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map((v,i)=>`<td class="${typeof v==='number'?'num':''}">${v}</td>`).join('')+'</tr>').join('')+'</tbody>'}
+table('companyTable',['Perusahaan / Kelompok','Man Power'],D.companies.map(x=>[x.name,fmt(x.count)]));
+table('aparTable',['Area','Total','Bagus','Rusak'],D.apar.map(x=>[x.area,fmt(x.total),fmt(x.good),fmt(x.damaged)]));
+table('incidentTable',['Bulan','Man Power','Man Hours','Near Miss','Minor Injury','LTI','Day Loss','Fatality'],D.statistics.map(x=>[x.month,fmt(x.manpower??'-'),fmt(x.manhours??'-',0),fmt(x.nearMiss),fmt(x.minorInjury),fmt(x.lti),fmt(x.dayLoss),fmt(x.fatality)]));
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));document.querySelectorAll('.section').forEach(x=>x.classList.remove('active'));b.classList.add('active');document.getElementById(b.dataset.target).classList.add('active');setTimeout(()=>Object.values(Chart.instances).forEach(c=>c.resize()),40)}));
+function downloadCSV(){const rows=[['Indikator','Nilai'],['Periode',D.period],['Site',D.site],['Total Man Power',D.summary.manpower],['Total Man Hours YTD',D.summary.manhoursYtd],['Man Hours Agustus',D.summary.manhoursAug],['Attendance Ratio (%)',D.summary.attendanceRatio],['Jam Off & Cuti',D.summary.manhourOffAndLeave],['Peserta Safety Talk',D.summary.safetyTalkAttendance],['Training Agustus',D.summary.trainingAug],['BBSQ Agustus',D.summary.bbsqAug],['Total APAR',D.summary.equipmentAparTotal]];const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='ringkasan-safety-performance.csv';a.click();URL.revokeObjectURL(a.href)}
+</script>
+</body></html>
