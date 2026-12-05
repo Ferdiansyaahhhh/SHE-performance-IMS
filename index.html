@@ -13,6 +13,7 @@ header{background:linear-gradient(120deg,#0b2342,#173f6b);color:#fff;padding:26p
 h1{font-size:clamp(21px,3vw,32px);margin:0 0 5px}.sub{color:#d8e5f4;font-size:13px}.period{border:1px solid #7892b0;border-radius:30px;padding:9px 15px;font-size:13px}
 main{max-width:1440px;margin:22px auto;padding:0 clamp(12px,3vw,32px) 40px}
 .toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+.year-filter{display:flex;align-items:center;gap:8px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:13px;font-weight:750;color:var(--navy)}.year-filter select{border:1px solid #d6e0ea;border-radius:7px;padding:7px 10px;font:inherit;color:var(--navy);background:#fff;min-width:92px}
 .tabs{display:flex;gap:7px;flex-wrap:wrap}.tab{border:1px solid var(--line);background:#fff;padding:9px 13px;border-radius:9px;font-weight:650;color:#43536a;cursor:pointer}.tab.active{background:var(--navy);color:white;border-color:var(--navy)}
 button.action{background:var(--yellow);color:var(--navy);border:0;border-radius:9px;padding:10px 14px;font-weight:800;cursor:pointer}
 .section{display:none}.section.active{display:block}
@@ -35,7 +36,7 @@ footer{max-width:1440px;margin:auto;padding:0 20px 25px;color:#7c8998;font-size:
 <main>
 <div class="toolbar"><div class="tabs">
 <button class="tab active" data-target="overview">Overview</button><button class="tab" data-target="safety">Safety Performance</button><button class="tab" data-target="manpower">Man Power & Man Hours</button><button class="tab" data-target="activity">Safety Activity</button><button class="tab" data-target="equipment">Inspeksi Peralatan</button><button class="tab" data-target="inputdata">Input Data HSE</button>
-</div><button class="action" onclick="downloadCSV()">Unduh Ringkasan CSV</button></div>
+</div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="year-filter" for="dashboardYear">Tahun Laporan <select id="dashboardYear" aria-label="Pilih tahun laporan"><option value="2024">2024</option><option value="2025">2025</option><option value="2026" selected>2026</option><option value="2027">2027</option><option value="2028">2028</option><option value="2029">2029</option><option value="2030">2030</option><option value="2031">2031</option><option value="2032">2032</option><option value="2033">2033</option><option value="2034">2034</option><option value="2035">2035</option></select></label><button class="action" onclick="downloadCSV()">Unduh Ringkasan CSV</button></div></div>
 <div class="note"><b>Catatan:</b> Dashboard telah direset sebagai titik awal pencatatan PT Intim Mining Sentosa – Site Obi. Seluruh KPI dan grafik dimulai dari 0. Angka akan berubah setelah data aktual dimasukkan oleh tim HSE.</div>
 <section id="overview" class="section active">
 <div class="grid" id="overviewKpis"></div>
@@ -261,7 +262,9 @@ function imsSetChart(id,labels,datasets){
  const c=Chart.getChart(id); if(!c)return;
  c.data.labels=labels; c.data.datasets.forEach((ds,i)=>{if(datasets[i])ds.data=datasets[i];}); c.update();
 }
-function imsMonthIndex(dateValue){if(!dateValue)return -1;const d=new Date(String(dateValue).slice(0,10)+'T00:00:00');return Number.isNaN(d.getTime())?-1:d.getMonth();}
+function imsMonthIndex(dateValue){if(!dateValue)return -1;const v=String(dateValue).slice(0,10);const m=/^\d{4}-(\d{2})/.exec(v);if(m)return Number(m[1])-1;const d=new Date(v+'T00:00:00');return Number.isNaN(d.getTime())?-1:d.getMonth();}
+function imsYearOf(value){return value?Number(String(value).slice(0,4)):NaN;}
+function imsAverageRatio(rows){const vals=rows.map(r=>r.attendance_ratio).filter(v=>v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))).map(Number);return vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2)+'%':'0%';}
 async function imsRefreshDashboard(){
  if(!imsSupabase||!imsHseUser||!imsHseAllowed)return;
  const tables=['hse_monthly_manpower','hse_activities','hse_incidents','hse_apar','hse_unit_inspections','hse_findings'];
@@ -270,15 +273,19 @@ async function imsRefreshDashboard(){
  if(errors.length){console.warn('IMS dashboard sync:',errors.map(x=>x.error.message));return;}
  const [mpRes,actRes,incRes,aparRes,inspectRes,findRes]=results;
  const mp=mpRes.data||[], acts=actRes.data||[], incidents=incRes.data||[], apar=aparRes.data||[], inspections=inspectRes.data||[], findings=findRes.data||[];
- const year=2026, mpByMonth=Array(12).fill(0), mhByMonth=Array(12).fill(0);
+ const year=Number(document.getElementById('dashboardYear')?.value||new Date().getFullYear()), mpYear=mp.filter(r=>imsYearOf(r.report_month)===year), mpByMonth=Array(12).fill(0), mhByMonth=Array(12).fill(0);
  let totalMp=0,totalMh=0;
- mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)).forEach(r=>{const m=imsMonthIndex(r.report_month);if(m>=0){mpByMonth[m]+=Number(r.manpower||0);mhByMonth[m]+=Number(r.manhours||0);totalMp+=Number(r.manpower||0);totalMh+=Number(r.manhours||0);}});
- imsSetKpis('overviewKpis',[["Total Man Power",totalMp,'Orang · database IMS'],["Total Man Hours YTD",totalMh,'Jam · tahun 2026'],["Man Hours Bulan Ini",mhByMonth[new Date().getMonth()]||0,'Jam kerja aktual'],["Attendance Ratio",(mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length?mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).reduce((a,r)=>a+Number(r.attendance_ratio||0),0)/mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length:0).toFixed(2)+'%','Rata-rata input']]);
- imsSetKpis('manpowerKpis',[["Total Man Power",totalMp,'Orang · tahun 2026'],["Total Man Hours",totalMh,'Jam · tahun 2026'],["Jam Off & Cuti",0,'Belum tersedia pada form input'],["Attendance Ratio",(mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length?mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).reduce((a,r)=>a+Number(r.attendance_ratio||0),0)/mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length:0).toFixed(2)+'%','Rata-rata input']]);
+ mpYear.forEach(r=>{const m=imsMonthIndex(r.report_month);if(m>=0){mpByMonth[m]+=Number(r.manpower||0);mhByMonth[m]+=Number(r.manhours||0);totalMp+=Number(r.manpower||0);totalMh+=Number(r.manhours||0);}});
+ const ratio=imsAverageRatio(mpYear);
+ const yearLabel='tahun '+year;
+ const currentMonthValue=year===new Date().getFullYear()?mhByMonth[new Date().getMonth()]:totalMh;
+ const currentMonthLabel=year===new Date().getFullYear()?'Man Hours Bulan Ini':'Total Man Hours Tahun Terpilih';
+ imsSetKpis('overviewKpis',[["Total Man Power",totalMp,'Orang · database IMS · '+year],["Total Man Hours YTD",totalMh,'Jam · '+yearLabel],[currentMonthLabel,currentMonthValue,'Jam kerja aktual'],["Attendance Ratio",ratio,'Rata-rata input']]);
+ imsSetKpis('manpowerKpis',[["Total Man Power",totalMp,'Orang · '+yearLabel],["Total Man Hours",totalMh,'Jam · '+yearLabel],["Jam Off & Cuti",0,'Belum tersedia pada form input'],["Attendance Ratio",ratio,'Rata-rata input']]);
  imsSetChart('hoursChart',IMS_MONTHS,[mhByMonth]); imsSetChart('safetyHoursChart',IMS_MONTHS,[mhByMonth]); imsSetChart('peopleChart',IMS_MONTHS,[mpByMonth]);
  const actByMonth=Array(12).fill(0),trainingByMonth=Array(12).fill(0),bbsqByMonth=Array(12).fill(0),talkByLoc={};
  let talkParticipants=0,trainingParticipants=0;
- acts.forEach(r=>{const m=imsMonthIndex(r.activity_date);if(m<0)return;const type=String(r.activity_type||'').toLowerCase();const participants=Number(r.actual_participants||0);if(type==='safety talk'){talkParticipants+=participants;actByMonth[m]+=participants;const loc=r.location||'Tidak disebutkan';talkByLoc[loc]=(talkByLoc[loc]||0)+participants;}if(type==='training'){trainingParticipants+=participants;trainingByMonth[m]+=participants;}if(type==='bbsq')bbsqByMonth[m]+=1;});
+ acts.filter(r=>imsYearOf(r.activity_date)===year).forEach(r=>{const m=imsMonthIndex(r.activity_date);if(m<0)return;const type=String(r.activity_type||'').toLowerCase();const participants=Number(r.actual_participants||0);if(type==='safety talk'){talkParticipants+=participants;actByMonth[m]+=participants;const loc=r.location||'Tidak disebutkan';talkByLoc[loc]=(talkByLoc[loc]||0)+participants;}if(type==='training'){trainingParticipants+=participants;trainingByMonth[m]+=participants;}if(type==='bbsq')bbsqByMonth[m]+=1;});
  const currentMonth=new Date().getMonth();
  imsSetKpis('activityKpis',[["Peserta Safety Talk",talkParticipants,'Total peserta aktual'],["Peserta Training",trainingParticipants,'Total peserta aktual'],["Achievement BBSQ",bbsqByMonth.reduce((a,b)=>a+b,0),'Jumlah kegiatan tercatat'],["Lokasi Safety Talk",Object.keys(talkByLoc).length,'Lokasi unik']]);
  imsSetChart('talkChart',Object.keys(talkByLoc),[Object.values(talkByLoc)]);imsSetChart('trainingChart',IMS_MONTHS,[trainingByMonth]);imsSetChart('bbsqChart',IMS_MONTHS,[bbsqByMonth]);
@@ -287,8 +294,9 @@ async function imsRefreshDashboard(){
  imsSetKpis('equipmentKpis',[["Total APAR Terdata",apar.length,'Unit terdaftar'],["APAR Kondisi Bagus",good,'Hasil pemeriksaan Baik'],["APAR Perlu Tindak Lanjut",bad,'Selain hasil Baik'],["Persentase Bagus",apar.length?((good/apar.length)*100).toFixed(1)+'%':'0%','Dari APAR terdata']]);
  const unitGood=inspections.filter(r=>String(r.fitness_status||'').toLowerCase()==='layak').length;
  const statBody=document.getElementById('incidentTable');
- if(statBody){const rows=IMS_MONTH_NAMES.map((name,i)=>{const monthInc=incidents.filter(r=>imsMonthIndex(r.event_date)===i);const count=c=>monthInc.filter(r=>String(r.classification||'').toLowerCase()===c).length;return `<tr><td>${name}</td><td class="num">${fmt(mpByMonth[i])}</td><td class="num">${fmt(mhByMonth[i])}</td><td class="num">${fmt(count('near miss'))}</td><td class="num">${fmt(count('minor injury'))}</td><td class="num">${fmt(count('lti'))}</td><td class="num">${fmt(monthInc.reduce((a,r)=>a+Number(r.lost_days||0),0))}</td><td class="num">${fmt(count('fatality'))}</td></tr>`;}).join('');statBody.innerHTML='<thead><tr><th>Bulan</th><th>Man Power</th><th>Man Hours</th><th>Near Miss</th><th>Minor Injury</th><th>LTI</th><th>Day Loss</th><th>Fatality</th></tr></thead><tbody>'+rows+'</tbody>';}
- const activityNote=document.getElementById('imsSyncNote');if(activityNote)activityNote.textContent='Data dashboard diperbarui dari database IMS: '+new Date().toLocaleString('id-ID');
+ if(statBody){const rows=IMS_MONTH_NAMES.map((name,i)=>{const monthInc=incidentsYear.filter(r=>imsMonthIndex(r.event_date)===i);const count=c=>monthInc.filter(r=>String(r.classification||'').toLowerCase()===c).length;return `<tr><td>${name}</td><td class="num">${fmt(mpByMonth[i])}</td><td class="num">${fmt(mhByMonth[i])}</td><td class="num">${fmt(count('near miss'))}</td><td class="num">${fmt(count('minor injury'))}</td><td class="num">${fmt(count('lti'))}</td><td class="num">${fmt(monthInc.reduce((a,r)=>a+Number(r.lost_days||0),0))}</td><td class="num">${fmt(count('fatality'))}</td></tr>`;}).join('');statBody.innerHTML='<thead><tr><th>Bulan</th><th>Man Power</th><th>Man Hours</th><th>Near Miss</th><th>Minor Injury</th><th>LTI</th><th>Day Loss</th><th>Fatality</th></tr></thead><tbody>'+rows+'</tbody>';}
+ const period=document.getElementById('period');if(period)period.textContent='PT IMS · Site Obi · '+year;
+ const activityNote=document.getElementById('imsSyncNote');if(activityNote)activityNote.textContent='Data dashboard tahun '+year+' diperbarui dari database IMS: '+new Date().toLocaleString('id-ID');
 }
 
 async function imsLoadHistory(){
@@ -316,6 +324,7 @@ async function imsInit(){
   else imsSetLoggedIn(null,false);
  });
 }
+document.getElementById('dashboardYear')?.addEventListener('change',()=>imsRefreshDashboard());
 document.getElementById('hseLogin').addEventListener('click',async()=>{
  if(!imsSupabase){imsShowStatus('Database belum dikonfigurasi. Ikuti panduan setup Supabase.','err');return;}
  const email=document.getElementById('hseEmail').value.trim(),password=document.getElementById('hsePassword').value;
