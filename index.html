@@ -249,6 +249,48 @@ function imsRenderForm(){
  document.getElementById('hseHistoryHead').innerHTML='<tr><th>Tanggal</th><th>Ringkasan</th><th>Diinput oleh</th></tr>';
  imsLoadHistory();
 }
+// Sinkronisasi KPI dan grafik dengan database Supabase setelah user HSE login.
+// Data mentah tetap terlindungi RLS; hanya akun ber-role HSE yang dapat membaca.
+const IMS_MONTHS=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+const IMS_MONTH_NAMES=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+function imsSetKpis(containerId,items){
+ const el=document.getElementById(containerId); if(!el)return;
+ el.innerHTML=items.map(([label,value,note])=>`<div class="card"><div class="kpi-label">${label}</div><div class="kpi">${fmt(value)}</div><div class="kpi-note">${note||''}</div></div>`).join('');
+}
+function imsSetChart(id,labels,datasets){
+ const c=Chart.getChart(id); if(!c)return;
+ c.data.labels=labels; c.data.datasets.forEach((ds,i)=>{if(datasets[i])ds.data=datasets[i];}); c.update();
+}
+function imsMonthIndex(dateValue){if(!dateValue)return -1;const d=new Date(String(dateValue).slice(0,10)+'T00:00:00');return Number.isNaN(d.getTime())?-1:d.getMonth();}
+async function imsRefreshDashboard(){
+ if(!imsSupabase||!imsHseUser||!imsHseAllowed)return;
+ const tables=['hse_monthly_manpower','hse_activities','hse_incidents','hse_apar','hse_unit_inspections','hse_findings'];
+ const results=await Promise.all(tables.map(t=>imsSupabase.from(t).select('*')));
+ const errors=results.filter(r=>r.error);
+ if(errors.length){console.warn('IMS dashboard sync:',errors.map(x=>x.error.message));return;}
+ const [mpRes,actRes,incRes,aparRes,inspectRes,findRes]=results;
+ const mp=mpRes.data||[], acts=actRes.data||[], incidents=incRes.data||[], apar=aparRes.data||[], inspections=inspectRes.data||[], findings=findRes.data||[];
+ const year=2026, mpByMonth=Array(12).fill(0), mhByMonth=Array(12).fill(0);
+ let totalMp=0,totalMh=0;
+ mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)).forEach(r=>{const m=imsMonthIndex(r.report_month);if(m>=0){mpByMonth[m]+=Number(r.manpower||0);mhByMonth[m]+=Number(r.manhours||0);totalMp+=Number(r.manpower||0);totalMh+=Number(r.manhours||0);}});
+ imsSetKpis('overviewKpis',[["Total Man Power",totalMp,'Orang · database IMS'],["Total Man Hours YTD",totalMh,'Jam · tahun 2026'],["Man Hours Bulan Ini",mhByMonth[new Date().getMonth()]||0,'Jam kerja aktual'],["Attendance Ratio",(mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length?mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).reduce((a,r)=>a+Number(r.attendance_ratio||0),0)/mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length:0).toFixed(2)+'%','Rata-rata input']]);
+ imsSetKpis('manpowerKpis',[["Total Man Power",totalMp,'Orang · tahun 2026'],["Total Man Hours",totalMh,'Jam · tahun 2026'],["Jam Off & Cuti",0,'Belum tersedia pada form input'],["Attendance Ratio",(mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length?mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).reduce((a,r)=>a+Number(r.attendance_ratio||0),0)/mp.filter(r=>String(r.report_month||'').slice(0,4)===String(year)&&r.attendance_ratio!==null).length:0).toFixed(2)+'%','Rata-rata input']]);
+ imsSetChart('hoursChart',IMS_MONTHS,[mhByMonth]); imsSetChart('safetyHoursChart',IMS_MONTHS,[mhByMonth]); imsSetChart('peopleChart',IMS_MONTHS,[mpByMonth]);
+ const actByMonth=Array(12).fill(0),trainingByMonth=Array(12).fill(0),bbsqByMonth=Array(12).fill(0),talkByLoc={};
+ let talkParticipants=0,trainingParticipants=0;
+ acts.forEach(r=>{const m=imsMonthIndex(r.activity_date);if(m<0)return;const type=String(r.activity_type||'').toLowerCase();const participants=Number(r.actual_participants||0);if(type==='safety talk'){talkParticipants+=participants;actByMonth[m]+=participants;const loc=r.location||'Tidak disebutkan';talkByLoc[loc]=(talkByLoc[loc]||0)+participants;}if(type==='training'){trainingParticipants+=participants;trainingByMonth[m]+=participants;}if(type==='bbsq')bbsqByMonth[m]+=1;});
+ const currentMonth=new Date().getMonth();
+ imsSetKpis('activityKpis',[["Peserta Safety Talk",talkParticipants,'Total peserta aktual'],["Peserta Training",trainingParticipants,'Total peserta aktual'],["Achievement BBSQ",bbsqByMonth.reduce((a,b)=>a+b,0),'Jumlah kegiatan tercatat'],["Lokasi Safety Talk",Object.keys(talkByLoc).length,'Lokasi unik']]);
+ imsSetChart('talkChart',Object.keys(talkByLoc),[Object.values(talkByLoc)]);imsSetChart('trainingChart',IMS_MONTHS,[trainingByMonth]);imsSetChart('bbsqChart',IMS_MONTHS,[bbsqByMonth]);
+ const incByMonth=Array(12).fill(0);incidents.forEach(r=>{const m=imsMonthIndex(r.event_date);if(m>=0)incByMonth[m]++;});imsSetChart('incidentChart',IMS_MONTHS,[incByMonth]);
+ const good=apar.filter(r=>String(r.inspection_result||'').toLowerCase()==='baik').length, bad=apar.length-good;
+ imsSetKpis('equipmentKpis',[["Total APAR Terdata",apar.length,'Unit terdaftar'],["APAR Kondisi Bagus",good,'Hasil pemeriksaan Baik'],["APAR Perlu Tindak Lanjut",bad,'Selain hasil Baik'],["Persentase Bagus",apar.length?((good/apar.length)*100).toFixed(1)+'%':'0%','Dari APAR terdata']]);
+ const unitGood=inspections.filter(r=>String(r.fitness_status||'').toLowerCase()==='layak').length;
+ const statBody=document.getElementById('incidentTable');
+ if(statBody){const rows=IMS_MONTH_NAMES.map((name,i)=>{const monthInc=incidents.filter(r=>imsMonthIndex(r.event_date)===i);const count=c=>monthInc.filter(r=>String(r.classification||'').toLowerCase()===c).length;return `<tr><td>${name}</td><td class="num">${fmt(mpByMonth[i])}</td><td class="num">${fmt(mhByMonth[i])}</td><td class="num">${fmt(count('near miss'))}</td><td class="num">${fmt(count('minor injury'))}</td><td class="num">${fmt(count('lti'))}</td><td class="num">${fmt(monthInc.reduce((a,r)=>a+Number(r.lost_days||0),0))}</td><td class="num">${fmt(count('fatality'))}</td></tr>`;}).join('');statBody.innerHTML='<thead><tr><th>Bulan</th><th>Man Power</th><th>Man Hours</th><th>Near Miss</th><th>Minor Injury</th><th>LTI</th><th>Day Loss</th><th>Fatality</th></tr></thead><tbody>'+rows+'</tbody>';}
+ const activityNote=document.getElementById('imsSyncNote');if(activityNote)activityNote.textContent='Data dashboard diperbarui dari database IMS: '+new Date().toLocaleString('id-ID');
+}
+
 async function imsLoadHistory(){
  if(!imsSupabase)return;
  const type=document.getElementById('inputType').value, cfg=IMS_FORMS[type];
@@ -268,9 +310,9 @@ async function imsInit(){
  document.getElementById('hseConfigMsg').textContent='Database terhubung. Login menggunakan akun resmi tim HSE.';
  document.getElementById('hseConfigMsg').className='status ok';
  const {data:{session}}=await imsSupabase.auth.getSession();
- if(session){const allowed=await imsCheckRole(session.user);imsSetLoggedIn(session.user,allowed);}
+ if(session){const allowed=await imsCheckRole(session.user);imsSetLoggedIn(session.user,allowed);if(allowed){imsRenderForm();await imsRefreshDashboard();}}
  imsSupabase.auth.onAuthStateChange(async(_event,session)=>{
-  if(session){const allowed=await imsCheckRole(session.user);imsSetLoggedIn(session.user,allowed);if(allowed)imsRenderForm();}
+  if(session){const allowed=await imsCheckRole(session.user);imsSetLoggedIn(session.user,allowed);if(allowed){imsRenderForm();imsRefreshDashboard();}}
   else imsSetLoggedIn(null,false);
  });
 }
@@ -280,7 +322,7 @@ document.getElementById('hseLogin').addEventListener('click',async()=>{
  const {data,error}=await imsSupabase.auth.signInWithPassword({email,password});
  if(error){imsShowStatus('Login gagal: '+error.message,'err');return;}
  const allowed=await imsCheckRole(data.user);imsSetLoggedIn(data.user,allowed);
- if(allowed){imsRenderForm();imsShowStatus('Login berhasil. Hak input HSE aktif.','ok');}
+ if(allowed){imsRenderForm();await imsRefreshDashboard();imsShowStatus('Login berhasil. Hak input HSE aktif. Data dashboard disinkronkan.','ok');}
  else imsShowStatus('Akun belum diberi role HSE. Hubungi administrator.','err');
 });
 document.getElementById('hseLogout').addEventListener('click',async()=>{if(imsSupabase)await imsSupabase.auth.signOut();imsSetLoggedIn(null,false);});
@@ -293,7 +335,7 @@ document.getElementById('hseDataForm').addEventListener('submit',async(e)=>{
  payload.created_by=imsHseUser.id;payload.created_by_email=imsHseUser.email;
  const {error}=await imsSupabase.from(cfg.table).insert(payload);
  if(error){imsShowStatus('Gagal menyimpan: '+error.message,'err');return;}
- e.currentTarget.reset();imsShowStatus('Data berhasil disimpan ke database online IMS.','ok');imsLoadHistory();
+ e.currentTarget.reset();imsShowStatus('Data berhasil disimpan ke database online IMS. Memperbarui KPI dan grafik...','ok');await imsLoadHistory();await imsRefreshDashboard();imsShowStatus('Data tersimpan. KPI dan grafik dashboard sudah diperbarui.','ok');
 });
 imsInit();
 </script>
