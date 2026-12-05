@@ -289,7 +289,7 @@ document.getElementById('hseDataForm').addEventListener('submit',async(e)=>{
  e.preventDefault();
  if(!imsSupabase||!imsHseUser||!imsHseAllowed){imsShowStatus('Login dengan akun HSE diperlukan.','err');return;}
  const type=document.getElementById('inputType').value,cfg=IMS_FORMS[type],fd=new FormData(e.currentTarget),payload={};
- cfg.fields.forEach(([name,label,kind])=>{let v=fd.get(name);if(v!==null&&v!=='')payload[name]=kind==='number'?Number(v):v;});
+ cfg.fields.forEach(([name,label,kind])=>{let v=fd.get(name);if(v!==null&&v!==''){if(kind==='number')payload[name]=Number(v);else if(kind==='month')payload[name]=/^\d{4}-\d{2}$/.test(v)?v+'-01':v;else payload[name]=v;}});
  payload.created_by=imsHseUser.id;payload.created_by_email=imsHseUser.email;
  const {error}=await imsSupabase.from(cfg.table).insert(payload);
  if(error){imsShowStatus('Gagal menyimpan: '+error.message,'err');return;}
